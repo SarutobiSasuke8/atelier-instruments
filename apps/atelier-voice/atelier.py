@@ -1,4 +1,5 @@
-"""Atelier Voice. Local, single-user Kokoro phrase renderer."""
+"""Atelier Voice. Local, single-user multi-engine phrase renderer."""
+
 import hashlib
 import io
 import json
@@ -9,6 +10,7 @@ import secrets
 from threading import Lock
 import webbrowser
 
+import engines
 import numpy as np
 import onnxruntime as ort
 import soundfile as sf
@@ -35,18 +37,42 @@ def engine():
     return Kokoro.from_session(session, voices)
 
 
-def render(k, req):
+def render(k, req, packs=None):
+    key = req.get("engine", "kokoro") if isinstance(req, dict) else None
+    if key != "kokoro" and (not packs or key not in packs):
+        raise ValueError("Unavailable engine")
+    allowed = k.get_voices() if key == "kokoro" else packs[key]
+    limit = 700 if key == "sing" else 240
     text, voice, lang, speed = [req[key] for key in ("text", "voice", "lang", "speed")]
-    if (not isinstance(text, str) or not 1 <= len(text.strip()) <= 240
-            or len(text) > 240 or not any(c.isalnum() for c in text)
-            or voice not in k.get_voices() or lang not in LANGS
-            or type(speed) not in (int, float) or not 0.65 <= speed <= 1.4):
+    if (
+        not isinstance(text, str)
+        or not 1 <= len(text.strip()) <= limit
+        or len(text) > limit
+        or not any(c.isalnum() for c in text)
+        or voice not in allowed
+        or lang not in LANGS
+        or type(speed) not in (int, float)
+        or not 0.65 <= speed <= 1.4
+    ):
         raise ValueError("Invalid input")
-    samples, sr = k.create(text.strip(), voice=voice, lang=lang, speed=speed)
-    if not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples)) < .001:
+    if key == "kokoro":
+        samples, sr = k.create(text.strip(), voice=voice, lang=lang, speed=speed)
+    else:
+        samples, sr = engines.perform(k, key, text.strip(), voice, speed)
+    if (
+        not len(samples)
+        or not np.isfinite(samples).all()
+        or np.max(np.abs(samples)) < 0.001
+    ):
         raise ValueError("No audio")
     out = io.BytesIO()
-    sf.write(out, samples * (.9 / np.max(np.abs(samples))), sr, format="WAV", subtype="PCM_16")
+    sf.write(
+        out,
+        samples * (0.9 / np.max(np.abs(samples))),
+        sr,
+        format="WAV",
+        subtype="PCM_16",
+    )
     return out.getvalue()
 
 
@@ -64,11 +90,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "script-src 'self' 'unsafe-inline' data:; worker-src 'self' data: blob:; "
-                         "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'self'; "
-                         "base-uri 'none'; form-action 'none'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline' data:; worker-src 'self' data: blob:; "
+            "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'self'; "
+            "base-uri 'none'; form-action 'none'",
+        )
         self.end_headers()
         self.wfile.write(body)
 
@@ -77,18 +105,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(status=403)
         if self.path == "/":
             page = (ROOT / "voice.html").read_text(encoding="utf-8")
-            self.reply(page.replace("__CONFIG__", self.server.config).encode(), "text/html; charset=utf-8")
+            self.reply(
+                page.replace("__CONFIG__", self.server.config).encode(),
+                "text/html; charset=utf-8",
+            )
         elif self.path == "/box":
-            self.reply((ROOT / "box/index.html").read_bytes(), "text/html; charset=utf-8")
+            self.reply(
+                (ROOT / "box/index.html").read_bytes(), "text/html; charset=utf-8"
+            )
         else:
             self.reply(status=404)
 
     def do_POST(self):
         s = self.server
-        if (self.path != "/render" or self.headers.get("Host") != s.host
-                or self.headers.get("Origin") != "http://" + s.host
-                or self.headers.get("X-Voice") != s.token
-                or self.headers.get_content_type() != "application/json"):
+        if (
+            self.path != "/render"
+            or self.headers.get("Host") != s.host
+            or self.headers.get("Origin") != "http://" + s.host
+            or self.headers.get("X-Voice") != s.token
+            or self.headers.get_content_type() != "application/json"
+        ):
             return self.reply(status=403)
         if not s.lock.acquire(False):
             return self.reply(status=429)
@@ -96,9 +132,12 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 1 <= size <= 4096:
                 return self.reply(status=413)
-            data = render(s.model, json.loads(self.rfile.read(size)))
+            data = render(s.model, json.loads(self.rfile.read(size)), s.packs)
         except (ValueError, KeyError, TypeError, IndexError, RuntimeError):
             return self.reply(status=400)
+        except Exception as exc:
+            print("Renderer failure:", type(exc).__name__, flush=True)
+            return self.reply(status=500)
         finally:
             s.lock.release()
         self.reply(data, "audio/wav")
@@ -110,7 +149,14 @@ if __name__ == "__main__":
         server.lock = Lock()
         server.host = "127.0.0.1:" + str(server.server_port)
         server.token = secrets.token_hex(32)
-        server.config = json.dumps(dict(token=server.token, voices=sorted(server.model.get_voices())))
+        server.packs = engines.available()
+        server.config = json.dumps(
+            dict(
+                packs=server.packs,
+                token=server.token,
+                voices=sorted(server.model.get_voices()),
+            )
+        )
         url = "http://" + server.host
         print(url, flush=True)
         if not os.getenv("ATELIER_NO_BROWSER"):

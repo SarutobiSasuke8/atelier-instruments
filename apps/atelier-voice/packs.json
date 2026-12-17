@@ -1,0 +1,34 @@
+{
+  "pico": {
+    "url": "https://huggingface.co/KittenML/kitten-tts-2-pico/resolve/a5632deac7d92f6178db814d933eba746a97f2dc/",
+    "files": {
+      "kitten_tts_2_pico_en_int4.onnx": "9751511ba5d5311dd8557967af92bf437f57dfe490bf8a2c135d8f85359b4f58",
+      "voices_en.npz": "48496124eef320b70ccf741d871e401889597d5e14e15e6b2116bdc6100f1a0c",
+      "vocab.json": "f96ba7baac25095152c28d9d23bca33685cd7411aad802f9fb1c9a3d2b06d046",
+      "config.json": "1600abd72549d49eca909e12778e3562a7999f2aa90686072952f48a427a63b2"
+    }
+  },
+  "pocket": {
+    "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26/resolve/4145e1e8ec6c81dc73a28641c6ab031ab57ea5b3/",
+    "files": {
+      "decoder.int8.onnx": "12b0857402d31aead94df19d6783b4350d1f740e811f3a3202c70ad89ae11eea",
+      "encoder.onnx": "e8f2f6d301ffb96e398b138a7dc6d3038622d236044636b73d920bab85890260",
+      "lm_flow.int8.onnx": "8d627d235c44a597da908e1085ebe241cbbe358964c502c5a5063d18851a5529",
+      "lm_main.int8.onnx": "bfc0c7e7e3d72864fa3bb2ee499f62f21ddc1474b885f5f3ca570f8be73e787e",
+      "text_conditioner.onnx": "0b84e837d7bfaf2c896627b03e3f080320309f37f4fc7df7698c644f7ba5e6b1",
+      "token_scores.json": "5be2f278caf9b9800741f0fd82bff677f4943ec764c356f907213434b622d958",
+      "vocab.json": "6fb646346cf931016f70c4921aab0900ce7a304b893cb02135c74e294abfea01",
+      "LICENSE": "fe7b4ce83b8381cc5b216bbb4af73c570688d1b819c73bbaed8ca401f4677cd6"
+    }
+  },
+  "sing": {
+    "files": {
+      "SPORE.zip": "4f16a60b4478c1d7b5e64cd1a07ca1c4954c5c039ddb60f77e60c3a5ce952f23",
+      "nsf.zip": "ab949b2a6a85dd638888d03d8e9566fab5bffe18cc5377ec32a8d264d92feee2"
+    },
+    "urls": {
+      "SPORE.zip": "https://github.com/knoxstation/SPORE/releases/download/v.0.1.1/SPORE011.zip",
+      "nsf.zip": "https://github.com/openvpi/vocoders/releases/download/nsf-hifigan-44.1k-hop512-128bin-2024.02/nsf_hifigan_44.1k_hop512_128bin_2024.02.oudep"
+    }
+  }
+}
