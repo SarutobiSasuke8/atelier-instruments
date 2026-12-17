@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier Voice</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#efe9dd;background:radial-gradient(ellipse at top,#373937,#151616 77%);min-height:100vh;font:15px system-ui}
+main{width:min(980px,95%);margin:auto;padding:3vh 0}header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:26px;letter-spacing:-1px;margin:0 auto 0 0}em{color:#ffb36b;font-style:normal}
+button,select,input,textarea,a{font:inherit;color:inherit}button,select,a{border:1px solid #575751;padding:11px 15px;border-radius:7px;background:linear-gradient(#343637,#232525);cursor:pointer;box-shadow:0 3px 2px #111;text-decoration:none}
+button:hover,a:hover{border-color:#ebb671}button:active{transform:translateY(2px)}button:disabled{opacity:.48;cursor:default}
+.primary,[aria-pressed=true]{background:linear-gradient(#ffc17d,#e39347);color:#25190e;border-color:#ffc17d;font-weight:650}
+.panel{padding:clamp(14px,3vw,30px);margin-top:22px;border-radius:14px;background:linear-gradient(120deg,#414340,#2e302f 48%,#373937);border:1px solid #696a61;box-shadow:0 14px 40px #101111, inset 0 1px #8887}
+small,label,output{font:12px monospace;letter-spacing:.08em;text-transform:uppercase;color:#cfcec2}
+#voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:9px;margin:18px 0;max-height:232px;overflow:auto;padding:3px 3px 6px}
+#voices button{padding:10px 4px}#voices small{display:block;color:inherit;opacity:.76;font-size:10px;margin-top:3px}
+textarea{width:100%;resize:vertical;min-height:112px;background:#102121;box-shadow:inset 0 3px 9px #000b;border:1px solid #111;border-radius:8px;color:#a8f3d9;padding:16px;font:20px/1.5 monospace;margin:10px 0}
+input{accent-color:#ffb366}#state{color:#ace6cf;min-height:23px;margin:14px 0}audio{width:100%;height:44px}
+iframe{width:100%;height:calc(100vh - 100px);border:none;margin-top:12px}option{background:#242526}p{color:#d2cfc6;font-size:14px}
+@media(max-width:600px){button,select,a{padding:10px;font-size:14px}.row{gap:8px}h1{width:100%}#voices{grid-template-columns:repeat(3,1fr)}}
+</style>
+<main>
+<header><h1>Atelier <em>Voice</em></h1><small>Local · 24 kHz</small><button id="switch">Open VoiceBox →</button></header>
+<section class="panel" id="panel">
+<div class="row"><label for="group">Voice bank</label><select id="group"></select><label for="accent">Read as</label><select id="accent"><option value="auto">English · automatic</option><option value="en-gb">English UK</option><option value="en-us">English US</option><option value="es">Spanish</option><option value="fr-fr">French</option><option value="pt-br">Portuguese BR</option><option value="it">Italian</option><option value="hi">Hindi</option></select></div>
+<div id="voices"></div>
+<label for="phrase">Your line</label>
+<textarea maxlength="240" id="phrase" rows="2">After dark, the last train leaves for London.</textarea>
+<div class="row"><label for="speed">Speed</label><input id="speed" type="range" min="65" max="140" value="100" step="5"><output id="rate">1.00×</output><small id="count"></small></div>
+<p id="state" role="status"></p>
+<div class="row"><button id="hear" class="primary">▶ Audition</button><button id="next">Next voice ▸</button><button id="send" disabled>Send to VoiceBox →</button><a id="save" hidden>Save WAV ↓</a></div>
+<p>Choose a voice, then audition your line. Next voice plays the same line with the next profile. Automatic reads in UK English for British voices and US English for the rest. Other languages are experimental. Japanese and Mandarin profiles can read English here.</p>
+<audio controls id="player"></audio>
+</section>
+<iframe hidden title="VoiceBox keyboard vocoder" id="box" src="/box"></iframe>
+</main>
+<script type="module">
+const {voices,token}=__CONFIG__;
+const el=id=>document.getElementById(id);
+const group=el('group'),accent=el('accent'),phrase=el('phrase'),speed=el('speed'),player=el('player'),box=el('box');
+const banks={b:'British',a:'American',e:'Spanish',f:'French',h:'Hindi',i:'Italian',j:'Japanese',p:'Brazilian',z:'Mandarin','*':'All'};
+let selected='bf_emma',blob,url,busy=false;
+const name=v=>v.slice(3,4).toUpperCase()+v.slice(4);
+const list=()=>voices.filter(v=>group.value==='*'||v[0]===group.value);
+for(const [key,title] of Object.entries(banks))
+ group.add(new Option(title+' · '+voices.filter(v=>key==='*'||v[0]===key).length,key));
+function clear(){
+ player.pause();player.removeAttribute('src');player.load();
+ if(url)URL.revokeObjectURL(url);
+ blob=null;url=null;el('send').disabled=true;el('save').hidden=true;
+ el('rate').value=(speed.value/100).toFixed(2)+'×';
+ el('count').textContent=phrase.value.length+' / 240';
+ el('state').textContent=name(selected)+' · ready';
+}
+function select(v){
+ selected=v;clear();
+ for(const button of el('voices').children)button.setAttribute('aria-pressed',String(button.value===v));
+}
+function draw(){
+ el('voices').replaceChildren();
+ for(const v of list()){
+  const b=document.createElement('button');b.value=v;b.textContent=name(v);
+  const tag=document.createElement('small');tag.textContent=banks[v[0]]+' · '+v[1].toUpperCase();b.append(tag);
+  b.onclick=()=>select(v);el('voices').append(b);
+ }
+ select(list().includes(selected)?selected:list()[0]);
+}
+group.onchange=draw;draw();
+for(const x of [accent,speed,phrase])x.oninput=clear;
+async function audition(){
+ if(busy)return;
+ if(!phrase.value.trim()){el('state').textContent='Enter a line first.';return}
+ if(blob){player.currentTime=0;await player.play();return}
+ busy=true;
+ const controls=document.querySelectorAll('button,textarea,select,input');
+ controls.forEach(x=>x.disabled=true);
+ el('state').textContent='Rendering '+name(selected)+' locally…';
+ try{
+  const lang=accent.value==='auto'?(selected[0]==='b'?'en-gb':'en-us'):accent.value;
+  const r=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json','X-Voice':token},
+    body:JSON.stringify({voice:selected,text:phrase.value,speed:speed.value/100,lang})});
+  if(!r.ok)throw Error(r.status===429?'Another render is running. Try again shortly.':'Try a shorter line or another reading language.');
+  blob=await r.blob();url=URL.createObjectURL(blob);player.src=url;
+  const a=el('save');a.href=url;a.download=selected+'.wav';a.hidden=false;
+  el('state').textContent=name(selected)+' · '+lang+' · ready to play';
+  await player.play().catch(()=>{el('state').textContent='Press play to hear '+name(selected)});
+ }catch(err){el('state').textContent=err.message}
+ finally{busy=false;controls.forEach(x=>x.disabled=false);el('send').disabled=!blob}
+}
+el('hear').onclick=audition;
+el('next').onclick=()=>{const v=list();select(v[(v.indexOf(selected)+1)%v.length]);el('voices').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});audition()};
+function toggle(){
+ player.pause();
+ if(!box.hidden)box.contentWindow.pauseAtelier?.();
+ box.hidden=!box.hidden;el('panel').hidden=!box.hidden;
+ el('switch').textContent=box.hidden?'Open VoiceBox →':'← Back to voices';
+ if(!box.hidden)box.contentWindow.focus();
+}
+el('switch').onclick=toggle;
+el('send').onclick=()=>{
+ if(!box.contentWindow.loadAtelier){el('state').textContent='VoiceBox is still loading. Try again.';return}
+ toggle();box.contentWindow.loadAtelier(new File([blob],name(selected)+'.wav',{type:'audio/wav'}));
+};
+</script></html>

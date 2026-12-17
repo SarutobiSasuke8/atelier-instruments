@@ -731,7 +731,7 @@ function vocode(engine, voice, carrier) {
     const rect = Math.abs(mod);
     const coef = rect > band.env ? attack : release;
     band.env += (rect - band.env) * coef;
-    sum += car * band.env;
+    sum += car * (engine.frozen ? engine.vowel[i] : band.env);
     const level = engine.bandLevels[i];
     engine.bandLevels[i] = level + (band.env - level) * 0.08;
   }
@@ -749,7 +749,7 @@ function vocode(engine, voice, carrier) {
   return Math.tanh(sum);
 }
 
-function processInner(engine, input, output) {
+function processInner(engine, input, output, external) {
   syncRuntime(engine);
   const preset = engine.preset;
   const n = output.length;
@@ -770,8 +770,8 @@ function processInner(engine, input, output) {
     if (dw <= 0) {
       y = voice;
     } else {
-      let carrier = carrierSample(engine, time);
-      engine.declicked += (carrier - engine.declicked) * engine.declick;
+      let carrier = external ? external[i] : carrierSample(engine, time);
+      engine.declicked += (carrier - engine.declicked) * (external ? 0.62 : engine.declick);
       carrier = engine.declicked;
       const wet = vocode(engine, voice, carrier);
       y = dw >= 1 ? wet : voice * (1 - dw) + wet * dw;
@@ -833,13 +833,13 @@ export function setVoiceBuffer(engine, samples, sampleRate, loop = true) {
   engine.source = "buffer";
 }
 
-export function processBlock(engine, input, output) {
+export function processBlock(engine, input, output, external) {
   if (!engine.safe) {
-    processInner(engine, input, output);
+    processInner(engine, input, output, external);
     return;
   }
   try {
-    processInner(engine, input, output);
+    processInner(engine, input, output, external);
   } catch (error) {
     engine.lastError = error;
     output.fill(0);
