@@ -1,0 +1,7 @@
+models/
+runtime/
+box/
+__pycache__/
+*.wav
+Listening/
+*.mp3

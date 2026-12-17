@@ -128,6 +128,10 @@ Pads answer to the pointer, the computer keys `1–4` `Q–R` `A–F` `Z–V`, a
 
 ## Robot Voice Vocoder
 
+[Atelier Voice](apps/atelier-voice/README.md) is the optional local speech host. Audition 54 profiles, download a WAV or send a line straight to the keyboard.
+
+Atelier VoiceBox opens with automatic harmony, a gated keyboard, 8 presets, live mic and external carriers. See the [performance guide](apps/robot-voice-vocoder/README.md). The [classic panel](apps/robot-voice-vocoder/classic.html) below remains available.
+
 `apps/robot-voice-vocoder/`
 
 A channel vocoder. The voice is the live microphone or a dropped WAV/MP3 (it can loop), and a built-in vowel speaks before either is connected. The carrier is a polyphonic saw, square, or supersaw with detune and unison, played from the computer keyboard, the on-screen keys, or Web MIDI, with chord hold and an arpeggiator.
